@@ -22,20 +22,74 @@ See LICENSE.md for complete license information
 #include <Arduino_Nesso_N1.h>
 #include <Wire.h>
 #include <esp_mac.h>
+#include <Preferences.h>
+#include <string.h>
 
 namespace TsUnbLib {
 namespace ESP32 {
 
 /**
- * @brief Read ESP32 MAC address as EUI64
- * 
- * Reads the ESP32 WiFi station MAC address to use as the device EUI64.
- * This provides a globally unique identifier for each device.
- * 
+ * @brief Read the device EUI64, derived from the ESP32 MAC address
+ *
+ * The EUI64 is the 6-byte Wi-Fi station MAC address followed by two zero
+ * bytes: MAC AA:BB:CC:11:22:33 gives EUI64 AA-BB-CC-11-22-33-00-00.
+ * The result is deterministic, unique per chip, and the same on every boot
+ * and every build. Register exactly this value on the service center: the
+ * EUI64 is part of the AES-CTR and CMAC initialization vectors, so a single
+ * wrong byte makes every uplink fail authentication silently.
+ *
+ * In 0.1.2 and earlier only the 6 MAC bytes were written and bytes 7-8 were left
+ * uninitialized (random), so the transmitted EUI64 did not match a
+ * registration ending in 00-00.
+ *
  * @param eui64 Output buffer (must be at least 8 bytes)
  */
 inline void getEui64(uint8_t* eui64) {
-    esp_read_mac(eui64, ESP_MAC_WIFI_STA);
+    memset(eui64, 0, 8);
+    esp_read_mac(eui64, ESP_MAC_WIFI_STA);  // writes bytes 0-5 only
+}
+
+/** @brief NVS namespace and key used for the persistent packet counter */
+static constexpr const char* PACKET_COUNTER_NVS_NAMESPACE = "openmioty";
+static constexpr const char* PACKET_COUNTER_NVS_KEY = "pktcnt";
+
+/**
+ * @brief Restore the packet counter from non-volatile storage (NVS)
+ *
+ * A mioty packet counter must never be reused under the same network key
+ * (it is part of the AES-CTR IV), and service centers drop uplinks whose
+ * counter is not higher than the last one received. Use this at boot
+ * instead of a fixed start value.
+ *
+ * @param minimum Lowest value to start from (e.g. the sketch's initial
+ *                counter); used when NVS holds nothing or a lower value.
+ * @return The counter to pass to setPacketCounter()
+ */
+inline uint32_t loadPacketCounter(uint32_t minimum = 0) {
+    Preferences prefs;
+    if (!prefs.begin(PACKET_COUNTER_NVS_NAMESPACE, true)) {
+        return minimum;  // namespace does not exist yet (first boot)
+    }
+    uint32_t stored = prefs.getULong(PACKET_COUNTER_NVS_KEY, 0);
+    prefs.end();
+    return stored > minimum ? stored : minimum;
+}
+
+/**
+ * @brief Store the next packet counter in non-volatile storage (NVS)
+ *
+ * Call this BEFORE node.send(), with node.getPacketCounter() + 1, so a reset
+ * during or right after a transmission can never lead to a reused counter.
+ * Never call it during send() (flash access, timing).
+ *
+ * @param next Counter value the node will use after the coming transmission
+ */
+inline void storePacketCounter(uint32_t next) {
+    Preferences prefs;
+    if (prefs.begin(PACKET_COUNTER_NVS_NAMESPACE, false)) {
+        prefs.putULong(PACKET_COUNTER_NVS_KEY, next);
+        prefs.end();
+    }
 }
 
 /**

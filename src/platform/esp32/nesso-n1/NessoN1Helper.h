@@ -71,14 +71,18 @@ inline void boardInit() {
 /**
  * @brief Configure mioty node with EUI-64 derived from ESP32 MAC.
  * 
- * Convenience wrapper that reads the hardware EUI-64 and applies
- * network key, short address, and packet counter in one call.
+ * Convenience wrapper that reads the hardware EUI-64 (MAC + 00-00, see
+ * ESP32::getEui64()) and applies network key, short address, and packet
+ * counter in one call. The packet counter is restored from NVS
+ * (ESP32::loadPacketCounter()), so it continues after a reboot; call
+ * ESP32::storePacketCounter(node.getPacketCounter() + 1) before each send().
  * 
  * @tparam Node_T  mioty node type (e.g. TsUnb::EU1)
  * @param node          Reference to the mioty node instance
  * @param networkKey    16-byte AES network key
  * @param shortAddress  16-bit short address
- * @param packetCounter Initial packet counter value
+ * @param packetCounter Minimum start value of the packet counter (used on the
+ *                      first boot, or when NVS holds a lower value)
  */
 template <typename Node_T>
 inline void configureNode(Node_T& node,
@@ -91,13 +95,13 @@ inline void configureNode(Node_T& node,
     node.setNetworkKey(networkKey);
     node.setEUI64(eui64);
     node.setShortAddress(shortAddress);
-    node.setPacketCounter(packetCounter);
+    node.setPacketCounter(ESP32::loadPacketCounter(packetCounter));
 
     char euiStr[24];
     node.getEUI64String(euiStr);
     Serial.print(F("EUI-64: "));        Serial.println(euiStr);
     Serial.print(F("Short Address: 0x")); Serial.println(shortAddress, HEX);
-    Serial.print(F("Packet Counter: ")); Serial.println(packetCounter);
+    Serial.print(F("Packet Counter: ")); Serial.println(node.getPacketCounter());
 }
 
 } // namespace NessoN1
