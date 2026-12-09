@@ -32,7 +32,7 @@ const uint8_t NETWORK_KEY[16] = {
 };
 
 const uint16_t SHORT_ADDRESS  = 0x70FF;
-const uint32_t PACKET_COUNTER = 25;
+const uint32_t PACKET_COUNTER = 25;  // first-boot start value; later restored from NVS
 
 // Transmit interval (milliseconds). 5 minutes as a keep-alive
 // More transmits can be triggered with the button
@@ -119,6 +119,9 @@ void loop() {
     String msg = "Hello mioty! #" + String(counter);
     uint8_t payload[32];
     msg.toCharArray((char*)payload, sizeof(payload));
+
+    // Persist the next counter BEFORE the blocking TX (never during it)
+    TsUnbLib::ESP32::storePacketCounter(counter + 1);
 
     // Transmit (blocks ~1.7 s)
     Serial.print(F("[mioty] TX #")); Serial.print(counter); Serial.print(F("... "));

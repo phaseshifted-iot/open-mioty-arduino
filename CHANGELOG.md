@@ -5,6 +5,12 @@ All notable changes to the OpenMioty Arduino library will be documented in this 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **EUI64 on ESP32** (`ESP32Utils.h`): `getEui64()` wrote only the 6-byte Wi-Fi MAC into the 8-byte buffer and left bytes 7-8 uninitialized, so the transmitted EUI64 ended in two random bytes (seen as `…-81-40` on a Nesso N1) and did not match a registration ending in `00-00`. Base stations then drop every uplink silently, because the EUI64 is part of the AES-CTR and CMAC IV. The EUI64 is now the MAC followed by `00-00`, deterministic per chip. Devices that were registered with the random bytes must be re-registered with `…-00-00`.
+- **Packet counter after reboot** (Nesso examples, `NessoN1Helper.h`): the counter restarted at a fixed value on every boot, so it was reused under the same key and service centers dropped the uplinks as old. New `ESP32::loadPacketCounter(min)` / `ESP32::storePacketCounter(next)` keep it in NVS (`Preferences`); `configureNode()` restores it, and the examples store the next value before each `send()`.
+
 ## [0.1.2] - 2026-04-15
 
 ### Added

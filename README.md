@@ -79,7 +79,10 @@ void setup() {
   miotyNode.setNetworkKey(NETWORK_KEY);
   miotyNode.setEUI64(eui64);
   miotyNode.setShortAddress(0x70FF);
+  // Continue the packet counter after a reboot (stored in NVS)
+  miotyNode.setPacketCounter(TsUnbLib::ESP32::loadPacketCounter());
   
+  // Register exactly this EUI (MAC + 00-00) on your service center
   Serial.print("Device EUI: ");
   for (int i = 0; i < 8; i++) {
     Serial.printf("%02X", eui64[i]);
@@ -94,6 +97,9 @@ void loop() {
   
   Serial.print("Transmitting... ");
   
+  // Persist the next counter before the blocking TX
+  TsUnbLib::ESP32::storePacketCounter(miotyNode.getPacketCounter() + 1);
+
   // Transmit (blocks ~1.7s for timing precision)
   if (miotyNode.send(payload, sizeof(payload)) == 0) {
     Serial.println("SUCCESS!");
@@ -115,6 +121,12 @@ void loop() {
 - Ensure antenna is connected to the Nesso N1
 - Check that you're using the correct regional profile (EU1 for Europe, US0 for USA)
 - Verify Serial Monitor is set to 115200 baud
+- No uplinks at the service center although the device transmits: compare the `EUI-64` line
+  on the serial monitor (all 8 bytes), the network key and the short address with the
+  registration. The EUI is part of the encryption and signature, so one wrong byte makes the
+  base station drop every uplink without an error.
+- Uplinks dropped as "old" after re-flashing with an erased flash: the packet counter is kept
+  in NVS; raise the sketch's start value above the last counter the service center has seen.
 
 ## Supported Hardware
 
@@ -171,7 +183,9 @@ TsUnb::IN0  // India: 866.875/866.775 MHz, 14 dBm, dual channel
 ### Utility (ESP32)
 ```cpp
 TsUnbLib::ESP32::enableRadioModule()  // Enable SX1262 on Nesso N1
-TsUnbLib::ESP32::getEui64(uint8_t*)   // Get unique chip ID
+TsUnbLib::ESP32::getEui64(uint8_t*)   // EUI64 = Wi-Fi MAC + 00-00 (deterministic)
+TsUnbLib::ESP32::loadPacketCounter(min)  // Restore packet counter from NVS at boot
+TsUnbLib::ESP32::storePacketCounter(n)   // Persist next counter before each send()
 ```
 
 ### Advanced: Buttons/Sensors with mioty

@@ -77,6 +77,9 @@ void loop() {
   Serial.print(miotyNode.getPacketCounter());
   Serial.print(F("... "));
 
+  // Persist the next counter BEFORE the blocking TX (never during it)
+  TsUnbLib::ESP32::storePacketCounter(miotyNode.getPacketCounter() + 1);
+
   int16_t result = miotyNode.send(payload, msg.length() + 1);
   if (result == 0) { Serial.println(F("OK")); }
   else { Serial.print(F("err ")); Serial.println(result); }
